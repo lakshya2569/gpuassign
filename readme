@@ -1,0 +1,83 @@
+# CUDA Batch Image Linear Blur
+
+A GPU-accelerated batch image processing pipeline that applies a
+3-pixel horizontal linear blur to every image in a directory using
+CUDA shared memory and constant memory.
+
+## Algorithm
+
+Each pixel's output is the average of itself and its immediate
+left and right horizontal neighbours:
+
+    output[x] = (input[x-1] + input[x] + input[x+1]) / 3
+
+The kernel uses:
+- **Constant memory** (`d_rows`, `d_columns`) for image dimensions
+- **Shared memory** with halo cells to minimise global memory reads
+- **Unified memory** (`cudaMallocManaged`) for the RGB pixel planes
+
+Row boundaries are respected — pixels at the start/end of each
+row do not blur across to the adjacent row.
+
+## Requirements
+
+- CUDA toolkit (nvcc)
+- OpenCV 4.x
+- C++17
+- Linux (tested on Ubuntu 20.04)
+
+## Build
+
+```bash
+make build
+```
+
+## Run
+
+```bash
+# Run with defaults (reads from images/, writes to output/)
+make run
+
+# Or with custom arguments
+./batchBlur.exe -i images -o output -l logs/run.log -t 256
+```
+
+### CLI Arguments
+
+| Flag | Default       | Description                    |
+|------|---------------|--------------------------------|
+| `-i` | `images`      | Input directory of images      |
+| `-o` | `output`      | Output directory for results   |
+| `-l` | `logs/run.log`| Log file path                  |
+| `-t` | `256`         | CUDA threads per block         |
+
+## Dataset
+
+Place any PNG/JPG/BMP/TIFF images in the `images/` directory.
+The program will process every valid image file it finds.
+
+Recommended sources:
+- [USC SIPI Image Database](https://sipi.usc.edu/database/)
+- [Creative Commons Search](https://search.creativecommons.org)
+
+## Output
+
+- Blurred images saved to `output/` with `_blur` suffix
+- Full execution log saved to `logs/run.log`
+
+## Proof of Execution
+
+See `logs/run.log` and the blurred images in `output/` committed
+to this repository.
+
+## Lessons Learned
+
+- Shared memory halo loading is essential to avoid redundant
+  global memory reads at block boundaries
+- Row boundary checks prevent horizontal blur from wrapping
+  across image rows
+- `cudaMallocManaged` simplifies host/device data management
+  at the cost of slightly lower peak throughput vs explicit
+  `cudaMemcpy`
+- Batch processing amortises the CUDA device init overhead
+  across all images
